@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Harbor Watch — AI Resilience Console</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+
+:root{
+  --bg:#0a141f;
+  --panel:#0f1d2c;
+  --panel-2:#152a3d;
+  --border:#213649;
+  --border-soft:#1a2c3d;
+  --text:#e7eef4;
+  --text-dim:#8ba0b3;
+  --text-faint:#5c7186;
+  --teal:#2fd3c4;
+  --teal-dim:#1a5c56;
+  --blue:#4ea1ff;
+  --amber:#f5a623;
+  --red:#ff5a5f;
+  --font-display:'Space Grotesk',sans-serif;
+  --font-body:'Inter',sans-serif;
+  --font-mono:'IBM Plex Mono',monospace;
+}
+
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:
+    radial-gradient(ellipse 900px 500px at 15% -10%, rgba(47,211,196,0.07), transparent),
+    radial-gradient(ellipse 700px 400px at 100% 0%, rgba(78,161,255,0.06), transparent),
+    var(--bg);
+  color:var(--text);
+  font-family:var(--font-body);
+  min-height:100vh;
+  background-attachment:fixed;
+}
+
+.scanlines{
+  position:fixed; inset:0; pointer-events:none; z-index:0;
+  background-image:repeating-linear-gradient(0deg, rgba(255,255,255,0.012) 0px, rgba(255,255,255,0.012) 1px, transparent 1px, transparent 3px);
+  opacity:0.5;
+}
+
+.wrap{position:relative; z-index:1; max-width:1180px; margin:0 auto; padding:28px 24px 60px;}
+
+/* ===== HEADER ===== */
+.header{
+  display:flex; align-items:center; justify-content:space-between;
+  padding-bottom:20px; border-bottom:1px solid var(--border-soft);
+  margin-bottom:22px; flex-wrap:wrap; gap:16px;
+}
+.brand{display:flex; align-items:center; gap:14px;}
+.radar{width:52px; height:52px; position:relative; flex-shrink:0;}
+.radar svg{width:100%; height:100%;}
+.radar-sweep{
+  transform-origin:26px 26px;
+  animation:sweep 4s linear infinite;
+}
+@keyframes sweep{ from{transform:rotate(0deg);} to{transform:rotate(360deg);} }
+.brand-text .eyebrow{
+  font-family:var(--font-mono); font-size:10.5px; letter-spacing:0.14em; color:var(--teal);
+  text-transform:uppercase; margin:0 0 3px;
+}
+.brand-text h1{
+  font-family:var(--font-display); font-size:22px; font-weight:700; margin:0;
+  letter-spacing:-0.01em;
+}
+.status-pill{
+  display:flex; align-items:center; gap:9px;
+  background:var(--panel); border:1px solid var(--border);
+  padding:9px 16px; border-radius:8px;
+  font-family:var(--font-mono); font-size:12px; color:var(--text-dim);
+}
+.dot{width:8px; height:8px; border-radius:50%; flex-shrink:0;}
+.dot.ok{background:var(--teal); box-shadow:0 0 8px var(--teal);}
+.dot.warn{background:var(--amber); box-shadow:0 0 8px var(--amber);}
+.dot.bad{background:var(--red); box-shadow:0 0 8px var(--red); animation:pulse 1.2s ease-in-out infinite;}
+@keyframes pulse{0%,100%{opacity:1;} 50%{opacity:0.35;}}
+#overallStatusText{color:var(--text); font-weight:600;}
+
+/* ===== TABS ===== */
+.tabbar{display:flex; gap:6px; margin-bottom:22px; flex-wrap:wrap;}
+.tabbtn{
+  font-family:var(--font-mono); font-size:12.5px; letter-spacing:0.03em;
+  background:transparent; border:1px solid var(--border); color:var(--text-dim);
+  padding:10px 16px; border-radius:8px; cursor:pointer; transition:all .15s ease;
+  display:flex; align-items:center; gap:8px;
+}
+.tabbtn .num{color:var(--text-faint);}
+.tabbtn:hover{border-color:var(--teal-dim); color:var(--text);}
+.tabbtn.active{background:var(--panel-2); border-color:var(--teal); color:var(--text);}
+.tabbtn.active .num{color:var(--teal);}
+
+.panel{display:none; animation:fadein .25s ease;}
+.panel.active{display:block;}
+@keyframes fadein{from{opacity:0; transform:translateY(4px);} to{opacity:1; transform:translateY(0);}}
+
+.section-head{margin-bottom:18px;}
+.section-head .eyebrow{
+  font-family:var(--font-mono); font-size:10.5px; letter-spacing:0.14em; color:var(--text-faint);
+  text-transform:uppercase; margin:0 0 6px;
+}
+.section-head h2{font-family:var(--font-display); font-size:20px; margin:0 0 6px; font-weight:600;}
+.section-head p{color:var(--text-dim); font-size:13.5px; margin:0; max-width:640px; line-height:1.5;}
+
+.badge{
+  display:inline-flex; align-items:center; gap:6px;
+  font-family:var(--font-mono); font-size:10.5px; letter-spacing:0.05em;
+  padding:4px 9px; border-radius:5px; text-transform:uppercase;
+  border:1px solid var(--teal-dim); color:var(--teal); background:rgba(47,211,196,0.07);
+}
+
+/* ===== GRID / CARDS ===== */
+.grid{display:grid; gap:16px;}
+.grid.cols-2{grid-template-columns:1.3fr 1fr;}
+.grid.cols-4{grid-template-columns:repeat(4,1fr);}
+@media(max-width:900px){.grid.cols-2{grid-template-columns:1fr;} .grid.cols-4{grid-template-columns:repeat(2,1fr);}}
+
+.card{
+  background:var(--panel); border:1px solid var(--border-soft); border-radius:12px;
+  padding:18px 20px;
+}
+.card h3{
+  font-family:var(--font-display); font-size:14.5px; margin:0 0 14px; font-weight:600;
+  display:flex; align-items:center; justify-content:space-between;
+}
+.stat-tile{background:var(--panel); border:1px solid var(--border-soft); border-radius:12px; padding:16px 18px;}
+.stat-tile .label{font-family:var(--font-mono); font-size:10px; color:var(--text-faint); text-transform:uppercase; letter-spacing:0.08em;}
+.stat-tile .value{font-family:var(--font-display); font-size:26px; font-weight:700; margin-top:6px;}
+.stat-tile .sub{font-size:11.5px; color:var(--text-dim); margin-top:3px;}
+
+/* ===== CHARTS ===== */
+.chart-wrap{position:relative;}
+.chart-label{font-family:var(--font-mono); font-size:10.5px; color:var(--text-dim); display:flex; justify-content:space-between; margin-bottom:6px;}
+svg.chart{width:100%; height:110px; display:block;}
+
+/* ===== NETWORK MAP ===== */
+.netmap{width:100%; height:190px;}
+.netlabel{font-family:var(--font-mono); font-size:9.5px; fill:var(--text-dim); text-transform:uppercase; letter-spacing:0.06em;}
+.netnode-label{font-family:var(--font-body); font-size:11px; fill:var(--text);}
+
+/* ===== BUTTONS ===== */
+.btn{
+  font-family:var(--font-mono); font-size:12px; letter-spacing:0.02em;
+  padding:9px 15px; border-radius:7px; border:1px solid var(--border); cursor:pointer;
+  background:var(--panel-2); color:var(--text); transition:all .15s ease;
+}
+.btn:hover{border-color:var(--teal); color:var(--teal);}
+.btn.primary{background:var(--teal); border-color:var(--teal); color:#04211d; font-weight:600;}
+.btn.primary:hover{background:#3fe4d4; color:#04211d;}
+.btn.danger{border-color:var(--red); color:var(--red);}
+.btn.danger:hover{background:rgba(255,90,95,0.1);}
+.btn:disabled{opacity:0.35; cursor:not-allowed;}
+.btn:disabled:hover{border-color:var(--border); color:var(--text);}
+.btn-row{display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;}
+
+/* ===== ALERT LOG ===== */
+.alert-item{
+  border:1px solid var(--border-soft); border-left:3px solid var(--red); border-radius:8px;
+  padding:12px 14px; margin-bottom:10px; background:rgba(255,90,95,0.04);
+  animation:slidein .3s ease;
+}
+@keyframes slidein{from{opacity:0; transform:translateX(-8px);} to{opacity:1; transform:translateX(0);}}
+.alert-item.ack{border-left-color:var(--text-faint); background:transparent; opacity:0.55;}
+.alert-top{display:flex; justify-content:space-between; align-items:flex-start; gap:10px;}
+.alert-top .title{font-weight:600; font-size:13px;}
+.alert-time{font-family:var(--font-mono); font-size:10.5px; color:var(--text-faint); white-space:nowrap;}
+.alert-desc{font-size:12.5px; color:var(--text-dim); margin:6px 0 10px; line-height:1.5;}
+.conf-badge{
+  font-family:var(--font-mono); font-size:10px; padding:3px 8px; border-radius:5px;
+  background:rgba(255,90,95,0.12); color:var(--red); border:1px solid rgba(255,90,95,0.3);
+}
+.alert-actions{display:flex; gap:8px;}
+.alert-actions .btn{padding:5px 11px; font-size:11px;}
+.empty-note{color:var(--text-faint); font-size:12.5px; font-family:var(--font-mono); text-align:center; padding:24px 0;}
+
+/* ===== FORMS / TABLE ===== */
+.form-grid{display:grid; grid-template-columns:1.4fr 1fr 1fr 1fr auto; gap:10px; align-items:end;}
+@media(max-width:900px){.form-grid{grid-template-columns:1fr 1fr;}}
+.field label{display:block; font-family:var(--font-mono); font-size:10px; color:var(--text-faint); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:5px;}
+.field input, .field select{
+  width:100%; background:var(--panel-2); border:1px solid var(--border); color:var(--text);
+  padding:9px 10px; border-radius:7px; font-family:var(--font-body); font-size:13px;
+}
+.field input:focus, .field select:focus{outline:none; border-color:var(--teal);}
+
+table{width:100%; border-collapse:collapse; margin-top:16px;}
+th{
+  text-align:left; font-family:var(--font-mono); font-size:10px; color:var(--text-faint);
+  text-transform:uppercase; letter-spacing:0.06em; padding:8px 10px; border-bottom:1px solid var(--border);
+}
+td{padding:11px 10px; border-bottom:1px solid var(--border-soft); font-size:13px;}
+tr.rank-1 td:first-child{color:var(--teal); font-weight:700;}
+.tag{font-family:var(--font-mono); font-size:10px; padding:2px 7px; border-radius:5px; border:1px solid var(--border);}
+.tag.hazmat{color:var(--red); border-color:rgba(255,90,95,0.35);}
+.tag.perishable{color:var(--amber); border-color:rgba(245,166,35,0.35);}
+.tag.passenger{color:var(--blue); border-color:rgba(78,161,255,0.35);}
+.tag.general{color:var(--text-dim);}
+.why-text{font-size:11.5px; color:var(--text-dim); margin-top:2px;}
+[contenteditable="true"]{outline:none; border-radius:4px; padding:2px 4px;}
+[contenteditable="true"]:hover{background:rgba(47,211,196,0.06);}
+[contenteditable="true"]:focus{background:rgba(47,211,196,0.1); box-shadow:0 0 0 1px var(--teal);}
+
+/* ===== SYSTEM TILES ===== */
+.sys-tile{
+  cursor:pointer; user-select:none; transition:border-color .15s ease;
+}
+.sys-tile:hover{border-color:var(--teal-dim);}
+.sys-tile .status-row{display:flex; align-items:center; gap:8px; margin-top:10px;}
+.sys-tile .status-word{font-family:var(--font-mono); font-size:11px; text-transform:uppercase; letter-spacing:0.05em;}
+.sys-tile .hint{font-size:10.5px; color:var(--text-faint); margin-top:8px;}
+
+.banner{
+  border-radius:10px; padding:13px 16px; font-size:13px; display:flex; align-items:center; gap:12px;
+  margin-bottom:18px; border:1px solid;
+}
+.banner.offline{background:rgba(245,166,35,0.08); border-color:rgba(245,166,35,0.35); color:#f5c368;}
+.banner.suggest{background:rgba(78,161,255,0.08); border-color:rgba(78,161,255,0.35); color:#a9cdff;}
+.banner strong{color:inherit;}
+.banner .btn{margin-left:auto; flex-shrink:0;}
+
+.toast-host{position:fixed; bottom:24px; right:24px; z-index:50; display:flex; flex-direction:column; gap:8px;}
+.toast{
+  background:var(--panel-2); border:1px solid var(--teal); color:var(--text);
+  padding:11px 16px; border-radius:8px; font-size:12.5px; font-family:var(--font-mono);
+  box-shadow:0 8px 24px rgba(0,0,0,0.4); animation:toastin .25s ease;
+}
+@keyframes toastin{from{opacity:0; transform:translateY(8px);} to{opacity:1; transform:translateY(0);}}
+
+.footnote{font-family:var(--font-mono); font-size:10.5px; color:var(--text-faint); margin-top:22px; text-align:center;}
+</style>
+</head>
+<body>
+<div class="scanlines"></div>
+<div class="wrap">
+
+  <div class="header">
+    <div class="brand">
+      <div class="radar">
+        <svg viewBox="0 0 52 52">
+          <circle cx="26" cy="26" r="24" fill="none" stroke="#213649" stroke-width="1.5"/>
+          <circle cx="26" cy="26" r="16" fill="none" stroke="#1a2c3d" stroke-width="1"/>
+          <circle cx="26" cy="26" r="8" fill="none" stroke="#1a2c3d" stroke-width="1"/>
+          <g class="radar-sweep">
+            <path d="M26 26 L26 2 A24 24 0 0 1 47.8 33 Z" fill="url(#sweepGrad)"/>
+          </g>
+          <defs>
+            <linearGradient id="sweepGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#2fd3c4" stop-opacity="0.5"/>
+              <stop offset="100%" stop-color="#2fd3c4" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <circle id="radarDot" cx="26" cy="26" r="3.5" fill="#2fd3c4"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <p class="eyebrow">HDOT Honolulu Harbor</p>
+        <h1>Harbor Watch — AI Resilience Console</h1>
+      </div>
+    </div>
+    <div class="status-pill">
+      <span class="dot ok" id="overallDot"></span>
+      System status: <span id="overallStatusText">All systems operational</span>
+    </div>
+  </div>
+
+  <div class="tabbar">
+    <button class="tabbtn active" data-tab="t1"><span class="num">01</span> AI Network Watch</button>
+    <button class="tabbtn" data-tab="t2"><span class="num">02</span> Manual-Mode Triage</button>
+    <button class="tabbtn" data-tab="t3"><span class="num">03</span> Resilient Ops Schedule</button>
+  </div>
+
+  <!-- ===================== TAB 1: NETWORK WATCH ===================== -->
+  <div class="panel active" id="t1">
+    <div class="section-head">
+      <p class="eyebrow">Before an incident</p>
+      <h2>AI Network Watch</h2>
+      <p>Monitors traffic between the IT zone (billing, admin) and the OT zone (cranes, TOS, gates), and flags anomalous cross-segment attempts before they become a Nagoya-style shutdown.</p>
+    </div>
+
+    <div class="grid cols-4" style="margin-bottom:16px;">
+      <div class="stat-tile"><div class="label">Devices monitored</div><div class="value">214</div><div class="sub">IT + OT combined</div></div>
+      <div class="stat-tile"><div class="label">Anomalies (7d)</div><div class="value" id="anomalyCount">3</div><div class="sub">auto-flagged</div></div>
+      <div class="stat-tile"><div class="label">Segmentation</div><div class="value" id="segStatusVal" style="color:var(--teal);">Enforced</div><div class="sub" id="segStatusSub">IT ⇄ OT blocked by policy</div></div>
+      <div class="stat-tile"><div class="label">Model confidence</div><div class="value">96.2%</div><div class="sub">baseline traffic model</div></div>
+    </div>
+
+    <div class="grid cols-2">
+      <div class="card">
+        <h3>Live segment traffic <span class="badge">real-time</span></h3>
+        <div class="chart-wrap">
+          <div class="chart-label"><span>IT segment</span><span id="itVal">— pkts/s</span></div>
+          <svg class="chart" id="itChart" viewBox="0 0 400 110" preserveAspectRatio="none"></svg>
+          <div class="chart-label" style="margin-top:12px;"><span>OT segment</span><span id="otVal">— pkts/s</span></div>
+          <svg class="chart" id="otChart" viewBox="0 0 400 110" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="btn-row">
+          <button class="btn danger" onclick="simulateAnomaly()">⚠ Simulate suspicious crossing</button>
+          <button class="btn" onclick="resetNetwork()">Reset to baseline</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Segmentation map</h3>
+        <svg class="netmap" id="netMapSvg" viewBox="0 0 340 190"></svg>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <h3>Alert log</h3>
+      <div id="alertLog"><div class="empty-note">No active alerts — network operating within baseline.</div></div>
+    </div>
+  </div>
+
+  <!-- ===================== TAB 2: MANUAL TRIAGE ===================== -->
+  <div class="panel" id="t2">
+    <div class="section-head">
+      <p class="eyebrow">During an incident</p>
+      <h2>AI-Assisted Manual-Mode Triage</h2>
+      <p>For use the moment CIDS/PHIMS or Port Call goes down. Staff log vessels by hand as they normally would — the model instantly ranks processing order so paper mode can absorb real volume instead of buckling under it.</p>
+    </div>
+
+    <div class="banner" style="background:rgba(47,211,196,0.07); border-color:var(--teal-dim); color:var(--teal);">
+      <span class="badge">Offline-capable</span>
+      <span>Runs entirely on this device. No network connection required once loaded.</span>
+      <button class="btn" id="activateBtn" onclick="toggleManualMode()">Activate manual mode</button>
+    </div>
+
+    <div class="grid cols-4" style="margin-bottom:16px;">
+      <div class="stat-tile"><div class="label">Manual mode</div><div class="value" id="manualModeVal" style="color:var(--text-faint);">Standby</div><div class="sub" id="manualClock">00:00:00 elapsed</div></div>
+      <div class="stat-tile"><div class="label">Vessels queued</div><div class="value" id="queueCount">2</div><div class="sub">awaiting processing</div></div>
+      <div class="stat-tile"><div class="label">Ranked this session</div><div class="value" id="rankedCount">0</div><div class="sub">priority passes run</div></div>
+      <div class="stat-tile"><div class="label">Avg. rank time</div><div class="value">&lt;1s</div><div class="sub">vs. ~6 min hand calc</div></div>
+    </div>
+
+    <div class="card">
+      <h3>Add vessel to queue</h3>
+      <div class="form-grid">
+        <div class="field"><label>Vessel name</label><input id="vName" placeholder="e.g. MV Kaimana"></div>
+        <div class="field"><label>Cargo type</label>
+          <select id="vCargo">
+            <option value="general">General</option>
+            <option value="perishable">Perishable</option>
+            <option value="hazmat">Hazmat</option>
+            <option value="passenger">Passenger</option>
+          </select>
+        </div>
+        <div class="field"><label>Status</label>
+          <select id="vStatus">
+            <option value="berthed">Already berthed</option>
+            <option value="inbound">Inbound &lt; 2 hrs</option>
+            <option value="today">Scheduled today</option>
+            <option value="later">Scheduled later</option>
+          </select>
+        </div>
+        <div class="field"><label>Berth (opt.)</label><input id="vBerth" placeholder="e.g. 4"></div>
+        <div class="field"><button class="btn primary" style="width:100%;" onclick="addVessel()">+ Add</button></div>
+      </div>
+
+      <table>
+        <thead><tr><th>Rank</th><th>Vessel</th><th>Cargo</th><th>Status</th><th>Berth</th></tr></thead>
+        <tbody id="vesselTbody"></tbody>
+      </table>
+
+      <div class="btn-row">
+        <button class="btn primary" onclick="rankVessels()">▸ Run AI priority ranking</button>
+        <button class="btn" onclick="clearVessels()">Clear queue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== TAB 3: OPS SCHEDULE ===================== -->
+  <div class="panel" id="t3">
+    <div class="section-head">
+      <p class="eyebrow">Keeping the schedule alive</p>
+      <h2>Resilient Ops Schedule</h2>
+      <p>Replaces the standalone spreadsheet with a dashboard that keeps working when a source system doesn't — cached locally, with AI flagging conflicts before they become gridlock on the pier.</p>
+    </div>
+
+    <div class="grid cols-4" style="margin-bottom:16px;">
+      <div class="card sys-tile" onclick="cycleSystem('cids')">
+        <div class="label" style="font-family:var(--font-mono); font-size:10px; color:var(--text-faint); text-transform:uppercase;">Core system</div>
+        <h3 style="margin:6px 0 0;">CIDS / PHIMS</h3>
+        <div class="status-row"><span class="dot ok" id="dot-cids"></span><span class="status-word" id="word-cids">Operational</span></div>
+        <div class="hint">Billing · fiscal · vessel log</div>
+      </div>
+      <div class="card sys-tile" onclick="cycleSystem('portcall')">
+        <div class="label" style="font-family:var(--font-mono); font-size:10px; color:var(--text-faint); text-transform:uppercase;">Core system</div>
+        <h3 style="margin:6px 0 0;">Port Call</h3>
+        <div class="status-row"><span class="dot ok" id="dot-portcall"></span><span class="status-word" id="word-portcall">Operational</span></div>
+        <div class="hint">Cloud scheduling</div>
+      </div>
+      <div class="card sys-tile" onclick="cycleSystem('light')">
+        <div class="label" style="font-family:var(--font-mono); font-size:10px; color:var(--text-faint); text-transform:uppercase;">Core system</div>
+        <h3 style="margin:6px 0 0;">Light Grid</h3>
+        <div class="status-row"><span class="dot ok" id="dot-light"></span><span class="status-word" id="word-light">Operational</span></div>
+        <div class="hint">Cloud-managed lighting</div>
+      </div>
+      <div class="card sys-tile" onclick="cycleSystem('network')">
+        <div class="label" style="font-family:var(--font-mono); font-size:10px; color:var(--text-faint); text-transform:uppercase;">Core system</div>
+        <h3 style="margin:6px 0 0;">dot.net / ETS</h3>
+        <div class="status-row"><span class="dot ok" id="dot-network"></span><span class="status-word" id="word-network">Operational</span></div>
+        <div class="hint">State network backbone</div>
+      </div>
+    </div>
+    <p class="footnote" style="margin-top:-8px; margin-bottom:18px;">Click any tile to simulate a status change — Operational → Degraded → Down</p>
+
+    <div id="offlineBanner" class="banner offline" style="display:none;">
+      <span class="badge" style="color:var(--amber); border-color:rgba(245,166,35,0.4);">Offline mode</span>
+      <span>Port Call unreachable — showing last cached schedule, synced <strong id="lastSyncTxt">—</strong>. Log new vessels via Manual-Mode Triage.</span>
+    </div>
+
+    <div id="conflictBanner" class="banner suggest" style="display:none;">
+      <span>⚠ <strong>AI flagged a conflict:</strong> <span id="conflictText"></span></span>
+      <button class="btn" onclick="applySuggestion()">Apply suggestion</button>
+    </div>
+
+    <div class="card">
+      <h3>
+        Berth schedule — Honolulu Harbor
+        <button class="btn" id="syncBtn" onclick="syncNow()" style="font-size:11px; padding:6px 12px;">⟲ Sync now</button>
+      </h3>
+      <table>
+        <thead><tr><th>Berth</th><th>Vessel</th><th>ETA</th><th>ETD</th><th>Status</th></tr></thead>
+        <tbody id="scheduleTbody"></tbody>
+      </table>
+      <div class="footnote" style="text-align:left; margin-top:14px;">Click any cell to edit inline · changes are cached locally and sync when Port Call is available</div>
+    </div>
+  </div>
+
+  <p class="footnote">Interactive concept mockup for HDOT briefing — data is simulated for demonstration purposes.</p>
+</div>
+
+<div class="toast-host" id="toastHost"></div>
+
+<script>
+/* ============ UTILITIES ============ */
+function showToast(msg){
+  const host = document.getElementById('toastHost');
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  host.appendChild(t);
+  setTimeout(()=>{ t.style.opacity='0'; t.style.transition='opacity .3s'; setTimeout(()=>t.remove(),300); }, 3200);
+}
+function pad(n){ return n.toString().padStart(2,'0'); }
+function nowTime(){ const d=new Date(); return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()); }
+
+/* ============ TABS ============ */
+document.querySelectorAll('.tabbtn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.tabbtn').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(btn.dataset.tab).classList.add('active');
+  });
+});
+
+/* ============================================================
+   TAB 1 — AI NETWORK WATCH
+   ============================================================ */
+let itData = Array.from({length:40}, ()=> 40 + Math.random()*10);
+let otData = Array.from({length:40}, ()=> 18 + Math.random()*6);
+let anomalyMode = false;
+let anomalyTicks = 0;
+
+function drawChart(svgId, data, color, danger){
+  const svg = document.getElementById(svgId);
+  const w = 400, h = 110;
+  const max = Math.max(...data, 60);
+  const min = 0;
+  const stepX = w/(data.length-1);
+  let points = data.map((v,i)=> `${i*stepX},${h - ((v-min)/(max-min))*h*0.85 - 8}`).join(' ');
+  const fillPoints = `0,${h} ${points} ${w},${h}`;
+  svg.innerHTML = `
+    <defs>
+      <linearGradient id="grad-${svgId}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${color}" stop-opacity="0.35"/>
+        <stop offset="100%" stop-color="${color}" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <polygon points="${fillPoints}" fill="url(#grad-${svgId})"/>
+    <polyline points="${points}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  `;
+}
+
+function tickNetwork(){
+  if(anomalyMode){
+    otData.push(70 + Math.random()*25);
+    itData.push(40 + Math.random()*10);
+    anomalyTicks++;
+  } else {
+    itData.push(38 + Math.random()*14);
+    otData.push(16 + Math.random()*8);
+  }
+  if(itData.length>40) itData.shift();
+  if(otData.length>40) otData.shift();
+  drawChart('itChart', itData, '#4ea1ff', false);
+  drawChart('otChart', otData, anomalyMode ? '#ff5a5f' : '#2fd3c4', anomalyMode);
+  document.getElementById('itVal').textContent = Math.round(itData[itData.length-1]) + ' pkts/s';
+  document.getElementById('otVal').textContent = Math.round(otData[otData.length-1]) + ' pkts/s';
+}
+setInterval(tickNetwork, 900);
+
+function drawNetMap(danger){
+  const svg = document.getElementById('netMapSvg');
+  const lineColor = danger ? '#ff5a5f' : '#213649';
+  const lineWidth = danger ? 2.5 : 1.5;
+  const dash = danger ? '' : '';
+  svg.innerHTML = `
+    <text x="45" y="18" class="netlabel" text-anchor="middle">IT Zone</text>
+    <rect x="8" y="26" width="90" height="52" rx="8" fill="#152a3d" stroke="#213649"/>
+    <circle cx="30" cy="45" r="4" fill="#4ea1ff"/>
+    <text x="42" y="49" class="netnode-label">Billing</text>
+    <circle cx="30" cy="63" r="4" fill="#4ea1ff"/>
+    <text x="42" y="67" class="netnode-label">Admin</text>
+
+    <text x="170" y="18" class="netlabel" text-anchor="middle">Gateway</text>
+    <rect x="140" y="26" width="60" height="52" rx="8" fill="#152a3d" stroke="${danger?'#ff5a5f':'#2fd3c4'}"/>
+    <circle cx="170" cy="52" r="10" fill="none" stroke="${danger?'#ff5a5f':'#2fd3c4'}" stroke-width="2" ${danger?'class="pulse-ring"':''}/>
+    <text x="170" y="56" class="netnode-label" text-anchor="middle" style="font-size:9px;">${danger?'⚠':'🔒'}</text>
+
+    <text x="285" y="18" class="netlabel" text-anchor="middle">OT Zone</text>
+    <rect x="242" y="26" width="90" height="52" rx="8" fill="#152a3d" stroke="#213649"/>
+    <circle cx="264" cy="45" r="4" fill="#2fd3c4"/>
+    <text x="276" y="49" class="netnode-label">TOS</text>
+    <circle cx="264" cy="63" r="4" fill="#2fd3c4"/>
+    <text x="276" y="67" class="netnode-label">Crane ctrl</text>
+
+    <line x1="98" y1="52" x2="140" y2="52" stroke="${lineColor}" stroke-width="${lineWidth}" ${danger?'stroke-dasharray="4 3"':''}/>
+    <line x1="200" y1="52" x2="242" y2="52" stroke="${lineColor}" stroke-width="${lineWidth}" ${danger?'stroke-dasharray="4 3"':''}/>
+
+    <text x="170" y="110" text-anchor="middle" class="netlabel" fill="${danger?'#ff5a5f':'#5c7186'}" style="font-size:10.5px;">
+      ${danger ? 'CROSS-SEGMENT ATTEMPT BLOCKED' : 'Segmentation policy: enforced'}
+    </text>
+    <rect x="40" y="128" width="260" height="46" rx="8" fill="#0f1d2c" stroke="#213649"/>
+    <text x="170" y="148" text-anchor="middle" class="netlabel" style="font-size:9.5px;">Legend</text>
+    <circle cx="60" cy="163" r="4" fill="#4ea1ff"/><text x="70" y="167" class="netnode-label" style="font-size:10px;">IT device</text>
+    <circle cx="160" cy="163" r="4" fill="#2fd3c4"/><text x="170" y="167" class="netnode-label" style="font-size:10px;">OT device</text>
+    <circle cx="255" cy="163" r="4" fill="#ff5a5f"/><text x="265" y="167" class="netnode-label" style="font-size:10px;">Blocked path</text>
+  `;
+}
+drawNetMap(false);
+
+let alertIdSeq = 1;
+function simulateAnomaly(){
+  if(anomalyMode) return;
+  anomalyMode = true;
+  anomalyTicks = 0;
+  drawNetMap(true);
+  document.getElementById('segStatusVal').textContent = 'Alert';
+  document.getElementById('segStatusVal').style.color = 'var(--red)';
+  document.getElementById('segStatusSub').textContent = 'Cross-segment attempt in progress';
+
+  const id = 'alert-' + (alertIdSeq++);
+  const log = document.getElementById('alertLog');
+  if(log.querySelector('.empty-note')) log.innerHTML = '';
+  const div = document.createElement('div');
+  div.className = 'alert-item';
+  div.id = id;
+  div.innerHTML = `
+    <div class="alert-top">
+      <div>
+        <div class="title">Anomalous cross-segment connection attempt</div>
+      </div>
+      <div class="alert-time">${nowTime()} · HIGH</div>
+    </div>
+    <div class="alert-desc">Billing terminal <b>10.4.2.18</b> (IT zone) attempted a connection to Crane Controller <b>OT-VLAN-3</b>. Pattern does not match any known billing process — auto-blocked by segmentation policy.</div>
+    <div class="alert-actions">
+      <span class="conf-badge">AI confidence 94%</span>
+      <button class="btn" onclick="isolateDevice('${id}')">Isolate device</button>
+      <button class="btn" onclick="ackAlert('${id}')">Acknowledge</button>
+    </div>
+  `;
+  log.prepend(div);
+  document.getElementById('anomalyCount').textContent = parseInt(document.getElementById('anomalyCount').textContent) + 1;
+  updateOverallStatus();
+  showToast('⚠ New anomaly flagged — see Alert Log');
+}
+function isolateDevice(id){
+  showToast('Device 10.4.2.18 isolated from network');
+  resetNetwork();
+  const el = document.getElementById(id);
+  if(el){ el.querySelector('.alert-desc').innerHTML += ' <b style="color:var(--teal);">— Device isolated, connection terminated.</b>'; }
+}
+function ackAlert(id){
+  const el = document.getElementById(id);
+  if(el) el.classList.add('ack');
+}
+function resetNetwork(){
+  anomalyMode = false;
+  drawNetMap(false);
+  document.getElementById('segStatusVal').textContent = 'Enforced';
+  document.getElementById('segStatusVal').style.color = 'var(--teal)';
+  document.getElementById('segStatusSub').textContent = 'IT ⇄ OT blocked by policy';
+  updateOverallStatus();
+}
+
+/* ============================================================
+   TAB 2 — MANUAL TRIAGE
+   ============================================================ */
+let vessels = [
+  {name:'MV Kaimana', cargo:'hazmat', status:'berthed', berth:'4'},
+  {name:'Ho\'okele Star', cargo:'perishable', status:'inbound', berth:''},
+];
+let manualActive = false;
+let manualStart = null;
+let rankedCount = 0;
+
+function cargoTag(c){
+  const labels = {general:'General', perishable:'Perishable', hazmat:'Hazmat', passenger:'Passenger'};
+  return `<span class="tag ${c}">${labels[c]}</span>`;
+}
+function statusLabel(s){
+  return {berthed:'Already berthed', inbound:'Inbound < 2 hrs', today:'Scheduled today', later:'Scheduled later'}[s];
+}
+function renderVessels(rankedOrder){
+  const tbody = document.getElementById('vesselTbody');
+  tbody.innerHTML = '';
+  const list = rankedOrder || vessels.map(v=>({...v, rank:null, why:null}));
+  list.forEach((v, i)=>{
+    const tr = document.createElement('tr');
+    if(v.rank === 1) tr.classList.add('rank-1');
+    tr.innerHTML = `
+      <td>${v.rank ? '#'+v.rank : '—'}</td>
+      <td><b>${v.name}</b>${v.why ? `<div class="why-text">${v.why}</div>` : ''}</td>
+      <td>${cargoTag(v.cargo)}</td>
+      <td>${statusLabel(v.status)}</td>
+      <td>${v.berth || '—'}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+  document.getElementById('queueCount').textContent = vessels.length;
+}
+renderVessels();
+
+function addVessel(){
+  const name = document.getElementById('vName').value.trim();
+  if(!name){ showToast('Enter a vessel name first'); return; }
+  vessels.push({
+    name,
+    cargo: document.getElementById('vCargo').value,
+    status: document.getElementById('vStatus').value,
+    berth: document.getElementById('vBerth').value.trim()
+  });
+  document.getElementById('vName').value = '';
+  document.getElementById('vBerth').value = '';
+  renderVessels();
+  showToast(`${name} added to queue`);
+}
+function clearVessels(){
+  vessels = [];
+  renderVessels();
+}
+function scoreVessel(v){
+  let score = 0;
+  let reasons = [];
+  if(v.status==='berthed'){ score += 100; reasons.push('occupying a berth — must clear before next arrival'); }
+  if(v.status==='inbound'){ score += 30; reasons.push('inbound within 2 hrs'); }
+  if(v.status==='today'){ score += 10; }
+  if(v.cargo==='hazmat'){ score += 40; reasons.push('hazmat — time-critical handling'); }
+  if(v.cargo==='perishable'){ score += 25; reasons.push('perishable cargo'); }
+  if(v.cargo==='passenger'){ score += 15; reasons.push('passenger vessel'); }
+  return {score, why: reasons.length ? 'Ranked for: ' + reasons.join(', ') : 'Standard queue position'};
+}
+function rankVessels(){
+  if(vessels.length===0){ showToast('Queue is empty'); return; }
+  const scored = vessels.map(v=>{
+    const {score, why} = scoreVessel(v);
+    return {...v, score, why};
+  }).sort((a,b)=> b.score - a.score)
+    .map((v,i)=> ({...v, rank: i+1}));
+  renderVessels(scored);
+  rankedCount++;
+  document.getElementById('rankedCount').textContent = rankedCount;
+  showToast('Priority ranking complete — ' + scored.length + ' vessels ordered');
+}
+function toggleManualMode(){
+  manualActive = !manualActive;
+  const btn = document.getElementById('activateBtn');
+  const val = document.getElementById('manualModeVal');
+  if(manualActive){
+    manualStart = Date.now();
+    btn.textContent = 'Deactivate manual mode';
+    val.textContent = 'ACTIVE';
+    val.style.color = 'var(--red)';
+    showToast('Manual mode activated — clock started');
+  } else {
+    manualStart = null;
+    btn.textContent = 'Activate manual mode';
+    val.textContent = 'Standby';
+    val.style.color = 'var(--text-faint)';
+    document.getElementById('manualClock').textContent = '00:00:00 elapsed';
+  }
+}
+setInterval(()=>{
+  if(manualStart){
+    const diff = Math.floor((Date.now()-manualStart)/1000);
+    const h = Math.floor(diff/3600), m = Math.floor((diff%3600)/60), s = diff%60;
+    document.getElementById('manualClock').textContent = `${pad(h)}:${pad(m)}:${pad(s)} elapsed`;
+  }
+}, 1000);
+
+/* ============================================================
+   TAB 3 — RESILIENT OPS SCHEDULE
+   ============================================================ */
+const systemState = { cids:'ok', portcall:'ok', light:'ok', network:'ok' };
+const statusCycle = ['ok','warn','bad'];
+const statusLabels = {ok:'Operational', warn:'Degraded', bad:'Down'};
+
+let lastSync = new Date();
+let schedule = [
+  {berth:'1', vessel:'MV Kaimana', eta:'06:00', etd:'14:00', status:'Docked'},
+  {berth:'3', vessel:'Ho\'okele Star', eta:'13:00', etd:'19:00', status:'Scheduled'},
+  {berth:'3', vessel:'Pacific Voyager', eta:'14:00', etd:'22:00', status:'Scheduled'},
+  {berth:'5', vessel:'Kona Trader', eta:'20:00', etd:'23:59', status:'Scheduled'},
+];
+
+function cycleSystem(key){
+  const idx = statusCycle.indexOf(systemState[key]);
+  systemState[key] = statusCycle[(idx+1) % statusCycle.length];
+  const dot = document.getElementById('dot-'+key);
+  const word = document.getElementById('word-'+key);
+  dot.className = 'dot ' + systemState[key];
+  word.textContent = statusLabels[systemState[key]];
+  updateOverallStatus();
+  updateOfflineBanner();
+  showToast(`${key.toUpperCase()} status set to ${statusLabels[systemState[key]]}`);
+}
+
+function updateOfflineBanner(){
+  const banner = document.getElementById('offlineBanner');
+  const syncBtn = document.getElementById('syncBtn');
+  if(systemState.portcall !== 'ok'){
+    banner.style.display = 'flex';
+    document.getElementById('lastSyncTxt').textContent = lastSync.toLocaleTimeString();
+    syncBtn.disabled = true;
+  } else {
+    banner.style.display = 'none';
+    syncBtn.disabled = false;
+  }
+}
+function syncNow(){
+  if(systemState.portcall !== 'ok'){ return; }
+  lastSync = new Date();
+  showToast('Schedule synced with Port Call at ' + lastSync.toLocaleTimeString());
+}
+
+function renderSchedule(){
+  const tbody = document.getElementById('scheduleTbody');
+  tbody.innerHTML = '';
+  schedule.forEach((row, i)=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td contenteditable="true" onblur="updateCell(${i},'berth',this.textContent)">${row.berth}</td>
+      <td contenteditable="true" onblur="updateCell(${i},'vessel',this.textContent)"><b>${row.vessel}</b></td>
+      <td contenteditable="true" onblur="updateCell(${i},'eta',this.textContent)">${row.eta}</td>
+      <td contenteditable="true" onblur="updateCell(${i},'etd',this.textContent)">${row.etd}</td>
+      <td>${row.status}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+  checkConflicts();
+}
+function updateCell(i, field, value){
+  schedule[i][field] = value.trim();
+  checkConflicts();
+}
+function checkConflicts(){
+  const banner = document.getElementById('conflictBanner');
+  const berthGroups = {};
+  schedule.forEach((r,i)=>{
+    if(!berthGroups[r.berth]) berthGroups[r.berth] = [];
+    berthGroups[r.berth].push(i);
+  });
+  let conflict = null;
+  Object.keys(berthGroups).forEach(berth=>{
+    if(berthGroups[berth].length > 1) conflict = {berth, indices: berthGroups[berth]};
+  });
+  if(conflict){
+    const [a,b] = conflict.indices;
+    document.getElementById('conflictText').textContent =
+      `Berth ${conflict.berth} double-booked — ${schedule[a].vessel} (${schedule[a].eta}–${schedule[a].etd}) overlaps ${schedule[b].vessel} (${schedule[b].eta}–${schedule[b].etd}). Suggest reassigning ${schedule[b].vessel} to Berth 5.`;
+    banner.style.display = 'flex';
+    banner.dataset.fixIndex = b;
+  } else {
+    banner.style.display = 'none';
+  }
+}
+function applySuggestion(){
+  const idx = document.getElementById('conflictBanner').dataset.fixIndex;
+  if(idx === undefined) return;
+  schedule[idx].berth = '5';
+  renderSchedule();
+  showToast('Suggestion applied — schedule updated');
+}
+renderSchedule();
+updateOfflineBanner();
+
+/* ============================================================
+   OVERALL STATUS (top bar) — worst of monitored systems
+   ============================================================ */
+function updateOverallStatus(){
+  const states = Object.values(systemState);
+  const netDanger = anomalyMode;
+  let worst = 'ok';
+  if(states.includes('warn')) worst = 'warn';
+  if(states.includes('bad') || netDanger) worst = netDanger ? 'bad' : worst;
+  if(states.includes('bad')) worst = 'bad';
+
+  const dot = document.getElementById('overallDot');
+  const txt = document.getElementById('overallStatusText');
+  const radarDot = document.getElementById('radarDot');
+  dot.className = 'dot ' + worst;
+  if(worst==='ok'){ txt.textContent = netDanger ? 'Network anomaly detected' : 'All systems operational'; radarDot.setAttribute('fill','#2fd3c4'); }
+  if(worst==='warn'){ txt.textContent = 'One or more systems degraded'; radarDot.setAttribute('fill','#f5a623'); }
+  if(worst==='bad'){ txt.textContent = 'Critical system down'; radarDot.setAttribute('fill','#ff5a5f'); }
+  if(netDanger && worst==='ok'){ dot.className = 'dot bad'; }
+}
+updateOverallStatus();
+</script>
+</body>
+</html>
